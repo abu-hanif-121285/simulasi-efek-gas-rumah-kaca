@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulasi Efek Rumah Kaca & Pemanasan Global</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;400;600;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <style>
+        :root{--bg:#090e0b;--fg:#eee8df;--muted:#6b7a6e;--accent:#e8943a;--card:#101a14;--border:#1c2e22;--danger:#e04040;--safe:#2fb866}
+        *{margin:0;padding:0;box-sizing:border-box}
+        body{font-family:'Outfit',sans-serif;background:var(--bg);color:var(--fg);min-height:100vh;overflow-x:hidden}
+        .mono{font-family:'Space Mono',monospace}
+        ::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:var(--bg)}::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+        .sim-wrap{position:relative;height:56vh;min-height:360px;max-height:560px;border-radius:14px;overflow:hidden;border:1px solid var(--border);background:#000}
+        #simCanvas{display:block;width:100%;height:100%}
+        .warn-border{position:absolute;inset:0;pointer-events:none;border-radius:14px;transition:box-shadow .6s}
+        .canvas-legend{position:absolute;bottom:10px;left:10px;background:rgba(255,255,255,.88);backdrop-filter:blur(6px);border:1px solid rgba(0,0,0,.08);border-radius:8px;padding:8px 12px;font-size:.7rem;line-height:1.7;color:#333}
+        .ldot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:middle}
+        input[type=range]{-webkit-appearance:none;width:100%;height:5px;border-radius:3px;outline:none;cursor:pointer}
+        input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;border:2px solid var(--fg);cursor:pointer;transition:transform .15s}
+        input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.25)}
+        .sl-co2{background:linear-gradient(90deg,#222,#999)}.sl-co2::-webkit-slider-thumb{background:#999}
+        .sl-ch4{background:linear-gradient(90deg,#1a2a1a,#4caf50)}.sl-ch4::-webkit-slider-thumb{background:#4caf50}
+        .sl-def{background:linear-gradient(90deg,#2a2010,#c49a2a)}.sl-def::-webkit-slider-thumb{background:#c49a2a}
+        .sev-bar{height:4px;border-radius:2px;background:var(--border);overflow:hidden}
+        .sev-fill{height:100%;border-radius:2px;transition:width .5s,background .5s}
+        .imp-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 16px;transition:all .35s}
+        .imp-card.active{border-color:var(--accent);box-shadow:0 0 18px rgba(232,148,58,.1)}
+        .imp-card.critical{border-color:var(--danger);box-shadow:0 0 18px rgba(224,64,64,.15)}
+        .btn-p{background:var(--accent);color:#000;font-weight:700;padding:9px 18px;border:none;border-radius:8px;cursor:pointer;font-family:'Outfit';font-size:.85rem;transition:all .2s}
+        .btn-p:hover{transform:translateY(-1px);box-shadow:0 4px 14px rgba(232,148,58,.3)}
+        .btn-s{background:transparent;color:var(--fg);font-weight:600;padding:9px 18px;border:1px solid var(--border);border-radius:8px;cursor:pointer;font-family:'Outfit';font-size:.85rem;transition:all .2s}
+        .btn-s:hover{border-color:var(--muted);background:rgba(255,255,255,.03)}
+        #chartCanvas{width:100%;height:110px;border-radius:8px;background:var(--card);border:1px solid var(--border)}
+        .toast-box{position:fixed;top:16px;right:16px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 18px;z-index:999;transform:translateX(130%);transition:transform .4s cubic-bezier(.16,1,.3,1);max-width:300px;font-size:.85rem}
+        .toast-box.show{transform:translateX(0)}
+        @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+    </style>
+</head>
+<body class="p-4 md:p-6 lg:p-8">
+
+<div id="toast" class="toast-box"><span id="toastMsg"></span></div>
+
+<header class="flex items-center justify-between mb-5 flex-wrap gap-3">
+    <div>
+        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight" style="color:var(--fg)">Simulasi Efek Rumah Kaca</h1>
+        <p class="text-sm mt-1" style="color:var(--muted)">Geser slider untuk mengatur tingkat emisi dan amati dampaknya secara real-time</p>
+    </div>
+    <div id="yearBox" class="mono text-sm px-4 py-2 rounded-lg" style="background:var(--card);border:1px solid var(--border);color:var(--muted)">
+        <i class="fa-regular fa-calendar mr-1"></i> Tahun: <span id="yearVal" class="font-bold" style="color:var(--fg)">2024</span>
+    </div>
+</header>
+
+<main class="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-5">
+    <div class="sim-wrap" id="simWrap">
+        <canvas id="simCanvas"></canvas>
+        <div class="warn-border" id="warnBorder"></div>
+        <div class="canvas-legend">
+            <div><span class="ldot" style="background:#ffe066"></span>Sinar Matahari (masuk)</div>
+            <div><span class="ldot" style="background:#ff5533"></span>Radiasi Inframerah (keluar)</div>
+            <div><span class="ldot" style="background:#888"></span>CO&#8322; &nbsp;<span class="ldot" style="background:#4caf50"></span>CH&#8324;</div>
+        </div>
+    </div>
+
+    <aside class="flex flex-col gap-4">
+        <div class="p-5 rounded-xl" style="background:var(--card);border:1px solid var(--border)">
+            <div class="text-xs font-semibold uppercase tracking-widest mb-2" style="color:var(--muted)">Kenaikan Suhu Global</div>
+            <div id="tempVal" class="mono font-black" style="font-size:2.8rem;line-height:1;color:var(--safe)">+0.0°C</div>
+            <div id="tempLabel" class="text-sm mt-1 font-semibold" style="color:var(--safe)">Aman</div>
+            <div class="flex items-center gap-2 mt-3 text-xs" style="color:var(--muted)">
+                <span>0°C</span>
+                <div class="flex-1 h-2 rounded-full overflow-hidden" style="background:var(--border)">
+                    <div id="tempBar" class="h-full rounded-full transition-all duration-500" style="width:0%;background:var(--safe)"></div>
+                </div>
+                <span>8°C</span>
+            </div>
+        </div>
+
+        <div class="p-5 rounded-xl flex flex-col gap-5" style="background:var(--card);border:1px solid var(--border)">
+            <div>
+                <div class="flex justify-between text-sm mb-2"><span><i class="fa-solid fa-industry mr-1" style="color:#999"></i>Emisi CO&#8322;</span><span class="mono font-bold" id="co2Val">30%</span></div>
+                <input type="range" min="0" max="100" value="30" class="sl-co2" id="slCo2">
+            </div>
+            <div>
+                <div class="flex justify-between text-sm mb-2"><span><i class="fa-solid fa-cow mr-1" style="color:#4caf50"></i>Emisi CH&#8324;</span><span class="mono font-bold" id="ch4Val">20%</span></div>
+                <input type="range" min="0" max="100" value="20" class="sl-ch4" id="slCh4">
+            </div>
+            <div>
+                <div class="flex justify-between text-sm mb-2"><span><i class="fa-solid fa-tree mr-1" style="color:#c49a2a"></i>Deforestasi</span><span class="mono font-bold" id="defVal">25%</span></div>
+                <input type="range" min="0" max="100" value="25" class="sl-def" id="slDef">
+            </div>
+        </div>
+
+        <div class="flex gap-3">
+            <button class="btn-p flex-1" id="btnAuto"><i class="fa-solid fa-play mr-1"></i>Simulasi Otomatis</button>
+            <button class="btn-s" id="btnReset"><i class="fa-solid fa-rotate-left"></i></button>
+        </div>
+
+        <div>
+            <div class="text-xs font-semibold uppercase tracking-widest mb-2" style="color:var(--muted)">Grafik Suhu</div>
+            <canvas id="chartCanvas"></canvas>
+        </div>
+    </aside>
+</main>
+
+<section class="mt-6">
+    <h2 class="text-lg font-bold mb-4">Dampak Pemanasan Global</h2>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" id="impactGrid"></div>
+</section>
+
+<section class="mt-8 p-6 rounded-xl" style="background:var(--card);border:1px solid var(--border)">
+    <h2 class="text-lg font-bold mb-3"><i class="fa-solid fa-circle-info mr-2" style="color:var(--accent)"></i>Bagaimana Efek Rumah Kaca Bekerja?</h2>
+    <div class="grid md:grid-cols-3 gap-5 text-sm" style="color:var(--muted);line-height:1.7">
+        <div>
+            <div class="font-bold mb-1" style="color:var(--fg)">1. Sinar Matahari Masuk</div>
+            Matahari memancarkan energi dalam bentuk cahaya tampak dan ultraviolet yang melewati atmosfer dengan relatif mudah dan menghangatkan permukaan bumi.
+        </div>
+        <div>
+            <div class="font-bold mb-1" style="color:var(--fg)">2. Bumi Memancarkan Inframerah</div>
+            Permukaan bumi yang hangat memancarkan kembali energi dalam bentuk radiasi inframerah (panas). Tanpa gas rumah kaca, panas ini akan lolos ke luar angkasa.
+        </div>
+        <div>
+            <div class="font-bold mb-1" style="color:var(--fg)">3. Gas Rumah Kaca Menjerat Panas</div>
+            CO&#8322;, CH&#8324;, dan gas lainnya menyerap dan memancarkan kembali inframerah, menjebak panas di atmosfer — seperti kaca rumah kaca. Semakin banyak gas, semakin panas.
+        </div>
+    </div>
+</section>
+
+<footer class="mt-8 text-center text-xs pb-4" style="color:var(--border)">Simulasi edukatif — data disederhanakan untuk demonstrasi visual</footer>
+
+<script>
+/* ==============================
+   STATE
+   ============================== */
+const S = {
+    co2: 30, ch4: 20, deforest: 25,
+    tempRise: 0, seaLevel: 0, iceExtent: 100,
+    year: 2024, autoMode: false, time: 0
+};
+const V = {
+    temp: 0, sea: 0, ice: 100, trees: 11, smoke: .3, warmth: 0, waterA: .35
+};
+let tempHistory = [];
+
+/* ==============================
+   IMPACT DATA
+   ============================== */
+const impacts = [
+    { id:'sea', name:'Kenaikan Muka Laut', icon:'fa-water', th:.4, max:6, desc:'Air laut naik karena pencairan es dan ekspansi termal. Pulau-pulau kecil dan kota pesisir terancam tenggelam.' },
+    { id:'ice', name:'Pencairan Es Kutub', icon:'fa-snowflake', th:.2, max:5, desc:'Es di Arktika dan Antartika mencair drastis, mengurangi habitat beruang kutub dan meningkatkan absorpsi panas.' },
+    { id:'weather', name:'Cuaca Ekstrem', icon:'fa-cloud-bolt', th:1, max:6, desc:'Badai, kekeringan, banjir, dan gelombang panas semakin sering dan parah akibat perubahan pola iklim.' },
+    { id:'bio', name:'Kepunahan Spesies', icon:'fa-paw', th:1.5, max:7, desc:'Ekosistem terganggu, habitat musnah. Diperkirakan 1 juta spesies terancam punah pada kenaikan 1.5°C.' },
+    { id:'food', name:'Krisis Pangan', icon:'fa-wheat-awn', th:2, max:7, desc:'Hasil panen menurun akibat kekeringan, banjir, dan perubahan musim. Jutaan orang terancam kelaparan.' },
+    { id:'health', name:'Krisis Kesehatan', icon:'fa-heart-pulse', th:1.5, max:7, desc:'Penyakit tropis menyebar, gelombang panas mematikan, polusi memburuk. Sistem kesehatan tertekan.' }
+];
+
+/* ==============================
+   CANVAS SETUP
+   ============================== */
+let canvas, ctx, W, H, groundY, dpr;
+let chartCvs, chartCtx;
+let solarRays = [], irRays = [], gasMol = [], smokeP = [], cloudPuffs = [];
+
+function initCanvas() {
+    canvas = document.getElementById('simCanvas');
+    ctx = canvas.getContext('2d');
+    chartCvs = document.getElementById('chartCanvas');
+    chartCtx = chartCvs.getContext('2d');
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    // Awan awal
+    for (let i = 0; i < 6; i++) {
+        cloudPuffs.push({
+            x: Math.random() * 1.2 - .1,
+            y: .06 + Math.random() * .18,
+            scale: .6 + Math.random() * .7,
+            speed: .00005 + Math.random() * .00008,
+            puffs: Array.from({length: 4 + Math.floor(Math.random()*3)}, () => ({
+                ox: (Math.random() - .5) * 50,
+                oy: (Math.random() - .5) * 16,
+                r: 12 + Math.random() * 18
+            }))
+        });
+    }
+
+    syncGas();
+    requestAnimationFrame(loop);
+}
+
+function resizeCanvas() {
+    dpr = window.devicePixelRatio || 1;
+    const r = canvas.parentElement.getBoundingClientRect();
+    canvas.width = r.width * dpr; canvas.height = r.height * dpr;
+    canvas.style.width = r.width + 'px'; canvas.style.height = r.height + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    W = r.width; H = r.height;
+    groundY = H * .66;
+
+    const cr = chartCvs.parentElement.getBoundingClientRect();
+    chartCvs.width = cr.width * dpr; chartCvs.height = 110 * dpr;
+    chartCvs.style.width = cr.width + 'px'; chartCvs.style.height = '110px';
+    chartCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+/* ==============================
+   STATE UPDATE
+   ============================== */
+function updateState() {
+    if (S.autoMode) {
+        S.year += .065;
+        if (S.year >= 2100) { S.autoMode = false; updateAutoBtn(); showToast('Simulasi selesai. Tahun 2100 tercapai.', 'var(--danger)'); }
+        const p = Math.min(1, (S.year - 1850) / 250);
+        S.co2 = 5 + p * 82; S.ch4 = 5 + p * 58; S.deforest = 5 + p * 68;
+        syncSliders();
+    }
+    const ce = S.co2 * .055, me = S.ch4 * .025, fa = (100 - S.deforest) * .008;
+    S.tempRise = Math.max(0, ce + me - fa);
+    S.seaLevel = S.tempRise * .55;
+    S.iceExtent = Math.max(0, 100 - S.tempRise * 13.5);
+}
+
+function lerpVis() {
+    const s = .035;
+    V.temp += (S.tempRise - V.temp) * s;
+    V.sea += (S.seaLevel - V.sea) * s;
+    V.ice += (S.iceExtent - V.ice) * s;
+    V.warmth += (Math.min(1, S.tempRise / 5.5) - V.warmth) * s;
+    V.trees += (Math.max(0, Math.round(11 - S.deforest * .105)) - V.trees) * .05;
+    V.smoke += (S.co2 * .012 - V.smoke) * s;
+    V.waterA += (.35 + S.tempRise * .07 - V.waterA) * s;
+}
+
+/* ==============================
+   PARTICLES
+   ============================== */
+function syncGas() {
+    const target = Math.floor((S.co2 * .6 + S.ch4 * .4) * .8);
+    while (gasMol.length < target && gasMol.length < 90) {
+        gasMol.push({
+            x: Math.random() * W, y: H * .18 + Math.random() * H * .32,
+            vx: (Math.random() - .5) * .3, vy: (Math.random() - .5) * .15,
+            type: Math.random() < .6 ? 'co2' : 'ch4',
+            r: 4 + Math.random() * 4, phase: Math.random() * Math.PI * 2
+        });
+    }
+    while (gasMol.length > target + 5) gasMol.pop();
+}
+
+function spawnSolar() {
+    if (solarRays.length > 28) return;
+    solarRays.push({
+        x: W * .06 + Math.random() * W * .18,
+        y: -5,
+        vy: 1.5 + Math.random() * 1.2,
+        life: 1, r: 2 + Math.random() * 1.5
+    });
+}
+
+function spawnIR() {
+    if (irRays.length > 38) return;
+    const x = W * .15 + Math.random() * W * .7;
+    irRays.push({
+        x, baseX: x, y: groundY - 2,
+        vy: -(1 + Math.random() * .8),
+        life: 1, bounced: false, flash: 0,
+        phase: Math.random() * Math.PI * 2,
+        amp: 2 + Math.random() * 3, r: 2.5
+    });
+}
+
+function spawnSmoke() {
+    if (smokeP.length > 45 || V.smoke < .15) return;
+    smokeP.push({
+        x: W * .08 + Math.random() * 20, y: groundY - H * .18,
+        vx: .2 + Math.random() * .3, vy: -.4 - Math.random() * .3,
+        life: 1, r: 3 + Math.random() * 5
+    });
+}
+
+function updateParticles() {
+    for (let i = solarRays.length - 1; i >= 0; i--) {
+        const p = solarRays[i];
+        p.y += p.vy; p.x += .15;
+        if (p.y > groundY) { solarRays.splice(i, 1); spawnIR(); }
+    }
+
+    const density = (S.co2 + S.ch4) / 200;
+    for (let i = irRays.length - 1; i >= 0; i--) {
+        const ir = irRays[i];
+        ir.y += ir.vy;
+        ir.x = ir.baseX + Math.sin(S.time * .04 + ir.phase) * ir.amp;
+        if (ir.flash > 0) ir.flash--;
+        if (!ir.bounced && ir.vy < 0) {
+            for (const g of gasMol) {
+                const dx = ir.x - g.x, dy = ir.y - g.y;
+                if (dx * dx + dy * dy < 600) {
+                    if (Math.random() < density * .12) {
+                        ir.vy = Math.abs(ir.vy) * .8;
+                        ir.bounced = true; ir.flash = 8; ir.r = 3.5;
+                        break;
+                    }
+                }
+            }
+        }
+        if (ir.y < -10 || (ir.bounced && ir.y > groundY)) irRays.splice(i, 1);
+    }
+
+    gasMol.forEach(g => {
+        g.x += g.vx + Math.sin(S.time * .01 + g.phase) * .15;
+        g.y += g.vy + Math.cos(S.time * .012 + g.phase) * .1;
+        if (g.x < -10) g.x = W + 10;
+        if (g.x > W + 10) g.x = -10;
+        if (g.y < H * .12) g.vy = Math.abs(g.vy);
+        if (g.y > H * .52) g.vy = -Math.abs(g.vy);
+    });
+
+    for (let i = smokeP.length - 1; i >= 0; i--) {
+        const p = smokeP[i];
+        p.x += p.vx; p.y += p.vy;
+        p.r += .06; p.life -= .008;
+        if (p.life <= 0) smokeP.splice(i, 1);
+    }
+
+    // Awan bergerak pelan
+    cloudPuffs.forEach(c => {
+        c.x += c.speed;
+        if (c.x > 1.2) c.x = -.2;
+    });
+
+    if (S.time % 6 === 0) spawnSolar();
+    if (S.time % 8 === 0) spawnIR();
+    if (S.time % 4 === 0) spawnSmoke();
+    syncGas();
+}
+
+/* ==============================
+   DRAWING — SUASANA SIANG
+   ============================== */
+function draw() {
+    ctx.clearRect(0, 0, W, H);
+    drawSky();
+    drawSun();
+    drawClouds();
+    drawGasLayer();
+    drawSolarRayVis();
+    drawGasVis();
+    drawIRVis();
+    drawSmokeVis();
+    drawLandscape();
+    drawTrees();
+    drawIce();
+    drawWater();
+    drawLabels();
+    drawChart();
+}
+
+function drawSky() {
+    const w = V.warmth;
+    // Siang hari: biru cerah → berkabut oranye → merah kecoklatan
+    const topR = Math.round(70 + w * 160), topG = Math.round(150 - w * 70), topB = Math.round(220 - w * 160);
+    const botR = Math.round(150 + w * 105), botG = Math.round(200 - w * 90), botB = Math.round(235 - w * 175);
+    const grad = ctx.createLinearGradient(0, 0, 0, groundY);
+    grad.addColorStop(0, `rgb(${topR},${topG},${topB})`);
+    grad.addColorStop(1, `rgb(${botR},${botG},${botB})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, groundY);
+}
+
+function drawSun() {
+    const sx = W * .14, sy = H * .09, sr = Math.min(W, H) * .065;
+    // Glow besar — lebih terang di siang hari
+    const glow = ctx.createRadialGradient(sx, sy, sr * .2, sx, sy, sr * 5);
+    glow.addColorStop(0, 'rgba(255,250,200,0.5)');
+    glow.addColorStop(.25, 'rgba(255,230,130,0.2)');
+    glow.addColorStop(.6, 'rgba(255,200,80,0.05)');
+    glow.addColorStop(1, 'rgba(255,200,80,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W * .5, H * .55);
+    // Badan matahari — putih menyilaukan di tengah
+    const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
+    sg.addColorStop(0, '#fffef5');
+    sg.addColorStop(.4, '#fff7cc');
+    sg.addColorStop(.8, '#ffe066');
+    sg.addColorStop(1, '#f0a830');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+function drawClouds() {
+    cloudPuffs.forEach(c => {
+        const cx = c.x * W, cy = c.y * H, sc = c.scale;
+        // Awan lebih gelap saat polusi tinggi
+        const pollutionDark = V.warmth * .4;
+        const r = Math.round(255 - pollutionDark * 60);
+        const g = Math.round(255 - pollutionDark * 70);
+        const b = Math.round(255 - pollutionDark * 50);
+        const alpha = .65 + V.warmth * .15;
+        ctx.fillStyle = `rgba(${r},${g},${b},${alpha})`;
+        c.puffs.forEach(p => {
+            ctx.beginPath();
+            ctx.arc(cx + p.ox * sc, cy + p.oy * sc, p.r * sc, 0, Math.PI * 2);
+            ctx.fill();
+        });
+    });
+}
+
+function drawGasLayer() {
+    const y1 = H * .14, y2 = H * .52;
+    const grad = ctx.createLinearGradient(0, y1, 0, y2);
+    const a = Math.min(.15, (S.co2 + S.ch4) / 1200);
+    grad.addColorStop(0, 'rgba(160,160,170,0)');
+    grad.addColorStop(.3, `rgba(160,160,170,${a})`);
+    grad.addColorStop(.7, `rgba(130,170,130,${a})`);
+    grad.addColorStop(1, 'rgba(130,170,130,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, y1, W, y2 - y1);
+}
+
+function drawSolarRayVis() {
+    solarRays.forEach(p => {
+        ctx.globalAlpha = .8;
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 3);
+        g.addColorStop(0, 'rgba(255,250,150,0.9)');
+        g.addColorStop(1, 'rgba(255,230,80,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(p.x - p.r * 3, p.y - p.r * 3, p.r * 6, p.r * 6);
+        ctx.fillStyle = '#fff8c0';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+}
+
+function drawGasVis() {
+    gasMol.forEach(g => {
+        const col = g.type === 'co2' ? 'rgba(100,100,110,' : 'rgba(50,160,70,';
+        ctx.globalAlpha = .25;
+        ctx.fillStyle = col + '0.25)';
+        ctx.beginPath();
+        ctx.arc(g.x, g.y, g.r * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = .55;
+        ctx.fillStyle = col + '0.65)';
+        ctx.beginPath();
+        ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2);
+        ctx.fill();
+        if (g.r > 5.5) {
+            ctx.globalAlpha = .85;
+            ctx.fillStyle = '#fff';
+            ctx.font = '7px "Space Mono"';
+            ctx.textAlign = 'center';
+            ctx.fillText(g.type === 'co2' ? 'CO₂' : 'CH₄', g.x, g.y + 2.5);
+        }
+    });
+    ctx.globalAlpha = 1;
+}
+
+function drawIRVis() {
+    irRays.forEach(ir => {
+        const bounced = ir.bounced;
+        const baseCol = bounced ? 'rgba(255,50,20,' : 'rgba(255,90,40,';
+        ctx.globalAlpha = .45;
+        const g = ctx.createRadialGradient(ir.x, ir.y, 0, ir.x, ir.y, ir.r * 4);
+        g.addColorStop(0, baseCol + '0.65)');
+        g.addColorStop(1, baseCol + '0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(ir.x - ir.r * 4, ir.y - ir.r * 4, ir.r * 8, ir.r * 8);
+        ctx.globalAlpha = bounced ? 1 : .75;
+        ctx.fillStyle = bounced ? '#ff2c10' : '#ff5522';
+        ctx.beginPath();
+        ctx.arc(ir.x, ir.y, ir.r, 0, Math.PI * 2);
+        ctx.fill();
+        if (ir.flash > 0) {
+            ctx.globalAlpha = ir.flash / 8 * .7;
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(ir.x, ir.y, ir.r * 3.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = .55;
+        ctx.strokeStyle = bounced ? '#ff2c10' : '#ff5522';
+        ctx.lineWidth = 1.5;
+        const dir = ir.vy < 0 ? -1 : 1;
+        ctx.beginPath();
+        ctx.moveTo(ir.x, ir.y - dir * 7);
+        ctx.lineTo(ir.x, ir.y + dir * 7);
+        ctx.moveTo(ir.x - 3.5, ir.y + dir * 3.5);
+        ctx.lineTo(ir.x, ir.y + dir * 7);
+        ctx.lineTo(ir.x + 3.5, ir.y + dir * 3.5);
+        ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+}
+
+function drawSmokeVis() {
+    smokeP.forEach(p => {
+        ctx.globalAlpha = p.life * .45;
+        ctx.fillStyle = '#555';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+}
+
+function drawLandscape() {
+    // Gunung latar — warna lebih terang di siang
+    const mw = V.warmth;
+    const mR = Math.round(55 + mw * 80), mG = Math.round(110 - mw * 30), mB = Math.round(65 - mw * 25);
+    ctx.fillStyle = `rgb(${mR},${mG},${mB})`;
+    ctx.beginPath();
+    ctx.moveTo(0, groundY);
+    ctx.lineTo(W * .1, groundY - H * .2);
+    ctx.lineTo(W * .22, groundY - H * .04);
+    ctx.lineTo(W * .36, groundY - H * .26);
+    ctx.lineTo(W * .5, groundY - H * .08);
+    ctx.lineTo(W * .63, groundY - H * .18);
+    ctx.lineTo(W * .76, groundY - H * .05);
+    ctx.lineTo(W * .87, groundY - H * .14);
+    ctx.lineTo(W, groundY - H * .07);
+    ctx.lineTo(W, groundY);
+    ctx.fill();
+
+    // Salju di puncak gunung (hilang saat panas)
+    if (V.warmth < .7) {
+        const snowAlpha = Math.max(0, 1 - V.warmth * 1.5);
+        ctx.fillStyle = `rgba(240,248,255,${snowAlpha * .7})`;
+        ctx.beginPath();
+        ctx.moveTo(W * .36 - W * .03, groundY - H * .2);
+        ctx.lineTo(W * .36, groundY - H * .26);
+        ctx.lineTo(W * .36 + W * .03, groundY - H * .2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(W * .1 - W * .025, groundY - H * .14);
+        ctx.lineTo(W * .1, groundY - H * .2);
+        ctx.lineTo(W * .1 + W * .025, groundY - H * .14);
+        ctx.fill();
+    }
+
+    // Tanah — lebih hijau di siang, kecoklatan saat panas
+    const landGrad = ctx.createLinearGradient(0, groundY, 0, H);
+    const lr = Math.round(45 + mw * 90), lg = Math.round(105 - mw * 55), lb = Math.round(40 - mw * 15);
+    landGrad.addColorStop(0, `rgb(${lr},${lg},${lb})`);
+    landGrad.addColorStop(1, `rgb(${Math.round(lr*.4)},${Math.round(lg*.35)},${Math.round(lb*.25)})`);
+    ctx.fillStyle = landGrad;
+    ctx.fillRect(0, groundY, W, H - groundY);
+
+    // Rumput kecil
+    if (V.warmth < .8) {
+        const grassAlpha = Math.max(0, 1 - V.warmth * 1.3);
+        ctx.strokeStyle = `rgba(50,${Math.round(140 - mw * 60)},30,${grassAlpha * .5})`;
+        ctx.lineWidth = 1;
+        for (let i = 0; i < W; i += 12) {
+            const gh = 4 + Math.sin(i * .3) * 3;
+            ctx.beginPath();
+            ctx.moveTo(i, groundY);
+            ctx.lineTo(i - 2, groundY - gh);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(i + 5, groundY);
+            ctx.lineTo(i + 7, groundY - gh * .8);
+            ctx.stroke();
+        }
+    }
+
+    // Pabrik
+    const fx = W * .08, fy = groundY;
+    ctx.fillStyle = '#4a4a4a';
+    ctx.fillRect(fx, fy - H * .14, W * .05, H * .14);
+    ctx.fillRect(fx + W * .015, fy - H * .22, W * .012, H * .08);
+    ctx.fillStyle = '#ffd54f';
+    ctx.fillRect(fx + 4, fy - H * .1, 4, 4);
+    ctx.fillRect(fx + 12, fy - H * .1, 4, 4);
+}
+
+function drawTrees() {
+    const count = Math.round(V.trees);
+    for (let i = 0; i < count; i++) {
+        const tx = W * .28 + i * (W * .55 / 12);
+        const ty = groundY;
+        const sz = 14 + (i % 3) * 4;
+        ctx.fillStyle = '#5a4028';
+        ctx.fillRect(tx - 2, ty - sz * .4, 4, sz * .4);
+        const green = Math.round(120 - V.warmth * 80);
+        ctx.fillStyle = `rgb(25,${green},20)`;
+        for (let j = 0; j < 3; j++) {
+            ctx.beginPath();
+            ctx.moveTo(tx, ty - sz * .4 - j * sz * .28);
+            ctx.lineTo(tx - sz * .35 + j * 2, ty - sz * .4 - j * sz * .28 + sz * .32);
+            ctx.lineTo(tx + sz * .35 - j * 2, ty - sz * .4 - j * sz * .28 + sz * .32);
+            ctx.fill();
+        }
+    }
+}
+
+function drawIce() {
+    const iceW = W * .12;
+    const iceH = (V.ice / 100) * H * .2;
+    if (iceH < 2) return;
+    const ix = W * .85, iy = groundY - H * .14;
+    const ig = ctx.createLinearGradient(ix, iy - iceH, ix, iy);
+    ig.addColorStop(0, 'rgba(220,240,255,0.92)');
+    ig.addColorStop(.5, 'rgba(180,215,245,0.75)');
+    ig.addColorStop(1, 'rgba(140,190,230,0.55)');
+    ctx.fillStyle = ig;
+    ctx.beginPath();
+    ctx.moveTo(ix - iceW / 2, iy);
+    ctx.lineTo(ix - iceW / 2 - 5, iy - iceH * .6);
+    ctx.lineTo(ix - iceW / 4, iy - iceH);
+    ctx.lineTo(ix + iceW / 6, iy - iceH * .85);
+    ctx.lineTo(ix + iceW / 3, iy - iceH * .95);
+    ctx.lineTo(ix + iceW / 2 + 3, iy - iceH * .5);
+    ctx.lineTo(ix + iceW / 2, iy);
+    ctx.fill();
+
+    // Kilau es
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.beginPath();
+    ctx.arc(ix - iceW * .1, iy - iceH * .7, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (V.ice < 70) {
+        ctx.strokeStyle = 'rgba(80,140,200,0.5)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(ix, iy - iceH * .3); ctx.lineTo(ix + 5, iy - iceH * .6);
+        ctx.moveTo(ix - 3, iy - iceH * .5); ctx.lineTo(ix + 8, iy - iceH * .8);
+        ctx.stroke();
+    }
+}
+
+function drawWater() {
+    const risePx = V.sea * (H * .04);
+    const wy = groundY - risePx;
+    if (risePx < 1) return;
+    const wg = ctx.createLinearGradient(0, wy, 0, H);
+    wg.addColorStop(0, `rgba(40,130,200,${V.waterA})`);
+    wg.addColorStop(.3, `rgba(25,90,160,${V.waterA + .1})`);
+    wg.addColorStop(1, `rgba(15,55,110,${V.waterA + .2})`);
+    ctx.fillStyle = wg;
+    ctx.beginPath();
+    ctx.moveTo(0, wy);
+    for (let x = 0; x <= W; x += 6) {
+        const wave = Math.sin(x * .025 + S.time * .035) * 2.5 + Math.sin(x * .012 + S.time * .025) * 1.5;
+        ctx.lineTo(x, wy + wave);
+    }
+    ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill();
+
+    // Kilau cahaya matahari di air
+    ctx.fillStyle = 'rgba(255,250,200,0.08)';
+    for (let i = 0; i < 8; i++) {
+        const rx = W * .1 + i * W * .1 + Math.sin(S.time * .02 + i) * 10;
+        const ry = wy + 5 + Math.sin(S.time * .03 + i * 2) * 3;
+        ctx.beginPath();
+        ctx.ellipse(rx, ry, 12 + Math.sin(S.time * .04 + i) * 4, 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+function drawLabels() {
+    ctx.font = 'bold 11px "Outfit"';
+    ctx.textAlign = 'left';
+
+    // Shadow teks agar terbaca di siang hari
+    ctx.shadowColor = 'rgba(0,0,0,0.4)';
+    ctx.shadowBlur = 3;
+    ctx.shadowOffsetX = 1;
+    ctx.shadowOffsetY = 1;
+
+    ctx.fillStyle = 'rgba(200,170,30,0.85)';
+    ctx.fillText('Sinar Matahari ↓', W * .04, H * .24);
+
+    ctx.fillStyle = 'rgba(80,80,100,0.8)';
+    ctx.fillText('Lapisan Gas Rumah Kaca', W * .38, H * .24);
+
+    ctx.fillStyle = 'rgba(220,60,20,0.85)';
+    ctx.fillText('Inframerah ↑ (panas keluar)', W * .52, H * .39);
+
+    if (S.tempRise > .5) {
+        ctx.font = 'bold 12px "Outfit"';
+        ctx.fillStyle = 'rgba(255,40,10,0.95)';
+        ctx.fillText('Panas terperangkap! ↓', W * .52, H * .39 + 17);
+    }
+
+    if (V.sea > .1) {
+        ctx.font = 'bold 10px "Outfit"';
+        ctx.fillStyle = 'rgba(20,80,180,0.9)';
+        ctx.fillText(`Muka laut +${V.sea.toFixed(1)}m`, 10, groundY - V.sea * H * .04 - 8);
+    }
+
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+}
+
+function drawChart() {
+    const cw = chartCvs.width / dpr, ch = chartCvs.height / dpr;
+    chartCtx.clearRect(0, 0, cw, ch);
+    chartCtx.fillStyle = '#101a14';
+    chartCtx.fillRect(0, 0, cw, ch);
+    chartCtx.strokeStyle = '#1c2e22';
+    chartCtx.lineWidth = .5;
+    for (let i = 0; i <= 4; i++) {
+        const y = ch * (i / 4);
+        chartCtx.beginPath(); chartCtx.moveTo(0, y); chartCtx.lineTo(cw, y); chartCtx.stroke();
+    }
+    chartCtx.fillStyle = '#4a5e50';
+    chartCtx.font = '9px "Space Mono"';
+    chartCtx.textAlign = 'left';
+    chartCtx.fillText('8°C', 3, 11);
+    chartCtx.fillText('0°C', 3, ch - 3);
+    if (tempHistory.length < 2) return;
+    const maxT = 8;
+    chartCtx.beginPath();
+    tempHistory.forEach((t, i) => {
+        const x = (i / (tempHistory.length - 1)) * cw;
+        const y = ch - (Math.min(t, maxT) / maxT) * (ch - 6) - 3;
+        i === 0 ? chartCtx.moveTo(x, y) : chartCtx.lineTo(x, y);
+    });
+    chartCtx.lineTo(cw, ch); chartCtx.lineTo(0, ch); chartCtx.closePath();
+    chartCtx.fillStyle = 'rgba(232,148,58,0.08)';
+    chartCtx.fill();
+    chartCtx.beginPath();
+    tempHistory.forEach((t, i) => {
+        const x = (i / (tempHistory.length - 1)) * cw;
+        const y = ch - (Math.min(t, maxT) / maxT) * (ch - 6) - 3;
+        i === 0 ? chartCtx.moveTo(x, y) : chartCtx.lineTo(x, y);
+    });
+    chartCtx.strokeStyle = '#e8943a';
+    chartCtx.lineWidth = 2;
+    chartCtx.stroke();
+    const lastT = tempHistory[tempHistory.length - 1];
+    const lx = cw, ly = ch - (Math.min(lastT, maxT) / maxT) * (ch - 6) - 3;
+    chartCtx.fillStyle = '#e8943a';
+    chartCtx.beginPath();
+    chartCtx.arc(lx - 1, ly, 3, 0, Math.PI * 2);
+    chartCtx.fill();
+}
+
+/* ==============================
+   UI UPDATES
+   ============================== */
+function updateUI() {
+    const t = V.temp;
+    const tEl = document.getElementById('tempVal');
+    const lEl = document.getElementById('tempLabel');
+    const bEl = document.getElementById('tempBar');
+    tEl.textContent = `+${t.toFixed(1)}°C`;
+    bEl.style.width = Math.min(100, t / 8 * 100) + '%';
+    let col, label;
+    if (t < 1) { col = 'var(--safe)'; label = 'Aman'; }
+    else if (t < 2) { col = '#a8c440'; label = 'Perhatian'; }
+    else if (t < 3) { col = 'var(--accent)'; label = 'Bahaya'; }
+    else if (t < 4) { col = '#e06030'; label = 'Kritis'; }
+    else if (t < 5.5) { col = 'var(--danger)'; label = 'Darurat'; }
+    else { col = '#ff2020'; label = 'Bencana Global'; }
+    tEl.style.color = col;
+    lEl.style.color = col;
+    lEl.textContent = label;
+    bEl.style.background = col;
+    document.getElementById('yearVal').textContent = Math.round(S.year);
+    const wb = document.getElementById('warnBorder');
+    if (t > 3) {
+        const a = Math.min(.5, (t - 3) / 6);
+        wb.style.boxShadow = `inset 0 0 ${t * 8}px rgba(224,64,64,${a})`;
+    } else {
+        wb.style.boxShadow = 'none';
+    }
+    updateImpacts();
+}
+
+function updateImpacts() {
+    const cards = document.querySelectorAll('.imp-card');
+    impacts.forEach((imp, i) => {
+        const card = cards[i];
+        if (!card) return;
+        let sev = 0;
+        if (V.temp > imp.th) sev = Math.min(1, (V.temp - imp.th) / (imp.max - imp.th));
+        const fill = card.querySelector('.sev-fill');
+        fill.style.width = (sev * 100) + '%';
+        if (sev < .3) { fill.style.background = 'var(--safe)'; card.className = 'imp-card'; }
+        else if (sev < .65) { fill.style.background = 'var(--accent)'; card.className = 'imp-card active'; }
+        else { fill.style.background = 'var(--danger)'; card.className = 'imp-card critical'; }
+        const sevText = card.querySelector('.sev-text');
+        if (sev < .05) sevText.textContent = 'Minimal';
+        else if (sev < .3) sevText.textContent = 'Rendah';
+        else if (sev < .6) sevText.textContent = 'Sedang';
+        else if (sev < .85) sevText.textContent = 'Tinggi';
+        else sevText.textContent = 'Sangat Tinggi';
+        sevText.style.color = sev < .3 ? 'var(--safe)' : sev < .6 ? 'var(--accent)' : 'var(--danger)';
+    });
+}
+
+function syncSliders() {
+    document.getElementById('slCo2').value = Math.round(S.co2);
+    document.getElementById('slCh4').value = Math.round(S.ch4);
+    document.getElementById('slDef').value = Math.round(S.deforest);
+    document.getElementById('co2Val').textContent = Math.round(S.co2) + '%';
+    document.getElementById('ch4Val').textContent = Math.round(S.ch4) + '%';
+    document.getElementById('defVal').textContent = Math.round(S.deforest) + '%';
+}
+
+function updateAutoBtn() {
+    const btn = document.getElementById('btnAuto');
+    btn.innerHTML = S.autoMode
+        ? '<i class="fa-solid fa-pause mr-1"></i>Jeda'
+        : '<i class="fa-solid fa-play mr-1"></i>Simulasi Otomatis';
+}
+
+let toastTimer;
+function showToast(msg, color) {
+    const t = document.getElementById('toast');
+    const m = document.getElementById('toastMsg');
+    m.textContent = msg;
+    t.style.borderLeft = `3px solid ${color || 'var(--accent)'}`;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+function buildImpactCards() {
+    const grid = document.getElementById('impactGrid');
+    grid.innerHTML = impacts.map(imp => `
+        <div class="imp-card">
+            <div class="flex items-center gap-3 mb-2">
+                <div class="w-9 h-9 rounded-lg flex items-center justify-center text-sm" style="background:var(--border);color:var(--muted)">
+                    <i class="fa-solid ${imp.icon}"></i>
+                </div>
+                <div>
+                    <div class="text-sm font-bold">${imp.name}</div>
+                    <div class="text-xs sev-text" style="color:var(--safe)">Minimal</div>
+                </div>
+            </div>
+            <div class="sev-bar"><div class="sev-fill" style="width:0%;background:var(--safe)"></div></div>
+            <p class="text-xs mt-2" style="color:var(--muted);line-height:1.6">${imp.desc}</p>
+        </div>
+    `).join('');
+}
+
+/* ==============================
+   MAIN LOOP
+   ============================== */
+function loop() {
+    S.time++;
+    updateState();
+    lerpVis();
+    updateParticles();
+    draw();
+    if (S.time % 8 === 0) {
+        tempHistory.push(V.temp);
+        if (tempHistory.length > 180) tempHistory.shift();
+    }
+    if (S.time % 3 === 0) updateUI();
+    requestAnimationFrame(loop);
+}
+
+/* ==============================
+   EVENT HANDLERS
+   ============================== */
+function setupEvents() {
+    document.getElementById('slCo2').addEventListener('input', e => {
+        S.co2 = +e.target.value;
+        document.getElementById('co2Val').textContent = Math.round(S.co2) + '%';
+    });
+    document.getElementById('slCh4').addEventListener('input', e => {
+        S.ch4 = +e.target.value;
+        document.getElementById('ch4Val').textContent = Math.round(S.ch4) + '%';
+    });
+    document.getElementById('slDef').addEventListener('input', e => {
+        S.deforest = +e.target.value;
+        document.getElementById('defVal').textContent = Math.round(S.deforest) + '%';
+    });
+    document.getElementById('btnAuto').addEventListener('click', () => {
+        S.autoMode = !S.autoMode;
+        if (S.autoMode) {
+            S.year = 1850; S.co2 = 5; S.ch4 = 5; S.deforest = 5;
+            tempHistory = [];
+            syncSliders();
+            showToast('Simulasi dimulai dari tahun 1850...', 'var(--accent)');
+        }
+        updateAutoBtn();
+    });
+    document.getElementById('btnReset').addEventListener('click', () => {
+        S.autoMode = false; S.co2 = 30; S.ch4 = 20; S.deforest = 25;
+        S.year = 2024; tempHistory = [];
+        syncSliders(); updateAutoBtn();
+        showToast('Simulasi direset ke kondisi awal', 'var(--safe)');
+    });
+    document.addEventListener('keydown', e => {
+        if (e.code === 'Space') { e.preventDefault(); document.getElementById('btnAuto').click(); }
+        if (e.code === 'KeyR') document.getElementById('btnReset').click();
+    });
+}
+
+/* ==============================
+   INIT
+   ============================== */
+document.addEventListener('DOMContentLoaded', () => {
+    buildImpactCards();
+    initCanvas();
+    setupEvents();
+});
+</script>
+</body>
+</html>
